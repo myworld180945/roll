@@ -40,13 +40,13 @@ export default async function handler(req,res) {
     res.setHeader('Set-Cookie',cookie('',0));
     return res.status(200).json({ok:true});
   }
-  if(!['list','create','detail','save','close','catalog'].includes(action)) return res.status(400).json({error:'คำสั่งไม่ถูกต้อง'});
+  if(!['list','create','detail','save','close','catalog','products'].includes(action)) return res.status(400).json({error:'คำสั่งไม่ถูกต้อง'});
   const data=body.data && typeof body.data==='object' ? body.data : {};
   try {
     const catalog=action==='catalog';
-    const response=await fetch(process.env.SUPABASE_URL+'/rest/v1/rpc/'+(catalog?'inventory_catalog':'inventory_action'),{
+    const response=await fetch(process.env.SUPABASE_URL+'/rest/v1/rpc/'+(action==='products'?'inventory_products':catalog?'inventory_catalog':'inventory_action'),{
       method:'POST',headers:{apikey:process.env.SUPABASE_KEY,'Content-Type':'application/json'},
-      body:JSON.stringify(catalog?{p_token:process.env.DB_ACCESS_TOKEN,p_rows:data.rows}:{p_token:process.env.DB_ACCESS_TOKEN,p_action:action,p_data:data})
+      body:JSON.stringify(action==='products'?{p_token:process.env.DB_ACCESS_TOKEN}:catalog?{p_token:process.env.DB_ACCESS_TOKEN,p_rows:data.rows}:{p_token:process.env.DB_ACCESS_TOKEN,p_action:action,p_data:data})
     });
     const result=await response.json();
     if(!response.ok) {

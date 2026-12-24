@@ -11,11 +11,48 @@ async function api(action,data={}){
   if(!res.ok){if(res.status===401 && action!=='login') showLogin();throw Error(body.error||'เกิดข้อผิดพลาด')}
   return body.result;
 }
-function showLogin(){current=null;$('login').hidden=false;$('workspace').hidden=true;$('logout').hidden=true}
-function showHome(){current=null;$('login').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;$('home').hidden=false;$('detail').hidden=true}
+let catalog=[], category='ทั้งหมด', query='', limit=12;
+const cats=['ทั้งหมด','ไม้ผนัง','ไม้พื้น','ระแนง','ฝ้า','อื่น ๆ'];
+const icons={
+ 'ทั้งหมด':'<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="15" y="3" width="8" height="8" rx="2"/><rect x="3" y="15" width="8" height="8" rx="2"/><rect x="15" y="15" width="8" height="8" rx="2"/>',
+ 'ไม้ผนัง':'<rect x="3" y="4" width="20" height="18" rx="2"/><path d="M8 4v18m5-18v18m5-18v18"/>',
+ 'ไม้พื้น':'<path d="m2 15 11-9 11 9-11 8zM6 12l11 8m-7-12 11 8"/>',
+ 'ระแนง':'<path d="M4 4v18m6-18v18m6-18v18m6-18v18" stroke-width="3"/>',
+ 'ฝ้า':'<path d="M2 9 13 3l11 6-11 7zM2 9v5l11 7 11-7V9M8 6l11 7m-6-10 11 6"/>',
+ 'อื่น ๆ':'<circle cx="5" cy="13" r="2"/><circle cx="13" cy="13" r="2"/><circle cx="21" cy="13" r="2"/>'
+};
+function group(name){
+ if(name.includes('ระแนง'))return 'ระแนง';
+ if(name.includes('พื้น'))return 'ไม้พื้น';
+ if(name.includes('ฝ้า'))return 'ฝ้า';
+ if(name.includes('ผนัง'))return 'ไม้ผนัง';
+ return 'อื่น ๆ';
+}
+let artId=0;
+function wood(name){
+ const id='w'+(++artId);
+ const colors=name.includes('วอลนัท')||name.includes('Walnut')?['#9a6246','#623c2b']:name.includes('มอคค่า')||name.includes('Mocha')?['#98715c','#624938']:name.includes('โอ๊ค')||name.includes('Oak')?['#c6b199','#947e67']:name.includes('ขาว')||name.includes('White')?['#f5eee3','#c8bcae']:['#d0a06e','#98603c'];
+ let planks='';
+ for(let j=0;j<3;j++){
+  const y=22+j*24;
+  let grain='';
+  for(let k=0;k<6;k++){let gy=y+3+k*3;grain+='<path d="M25 '+gy+' Q70 '+(gy-4)+' 110 '+gy+' T207 '+gy+' T240 '+gy+'" stroke="'+(k%2?colors[0]:colors[1])+'" stroke-width="1" opacity=".65"/>'}
+  planks+='<path d="M29 '+(y+19)+'h205v5H29z" fill="'+colors[1]+'"/><rect x="29" y="'+y+'" width="205" height="20" rx="2" fill="url(#'+id+')"/><g clip-path="url(#'+id+'c'+j+')">'+grain+'</g><defs><clipPath id="'+id+'c'+j+'"><rect x="29" y="'+y+'" width="205" height="20" rx="2"/></clipPath></defs>';
+ }
+ return '<svg class="wood-swatch" viewBox="0 0 270 122" aria-hidden="true"><defs><linearGradient id="'+id+'" x2="0" y2="1"><stop stop-color="'+colors[0]+'"/><stop offset=".55" stop-color="'+colors[1]+'"/><stop offset="1" stop-color="'+colors[0]+'"/></linearGradient></defs><ellipse cx="137" cy="103" rx="102" ry="8" fill="#54735e" opacity=".12"/><g transform="translate(4 8) rotate(-9 130 55)">'+planks+'</g></svg>';
+}
+function drawCatalog(){
+ const filtered=catalog.filter(p=>(category==='ทั้งหมด'||group(p.name)===category)&&(p.code+' '+p.name).toLowerCase().includes(query));
+ $('categories').innerHTML=cats.map(c=>'<button class="category '+(c===category?'selected':'')+'" data-category="'+esc(c)+'" aria-pressed="'+(c===category)+'"><svg viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+icons[c]+'</svg><span>'+esc(c)+'</span></button>').join('');
+ $('catalogCount').textContent=fmt(filtered.length)+' รายการ';
+ $('products').innerHTML=filtered.slice(0,limit).map(p=>'<article class="product-card"><div class="swatch">'+wood(p.name)+'</div><div class="product-body"><span class="product-category">'+esc(group(p.name))+'</span><h3>'+esc(p.code)+'</h3><p class="product-name">'+esc(p.name)+'</p><div class="product-qty"><span>ยอดระบบ</span><strong>'+fmt(p.system_qty)+' '+esc(p.unit)+'</strong></div></div></article>').join('')||'<p class="muted">ไม่พบสินค้า</p>';
+ $('more').hidden=filtered.length<=limit;
+}
+function showLogin(){current=null;$('login').hidden=false;$('workspace').hidden=true;$('logout').hidden=true;$('nav').hidden=true}
+function showHome(){current=null;$('login').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;$('nav').hidden=false;$('home').hidden=false;$('detail').hidden=true}
 async function home(){
-  const runs=await api('list');showHome();
-  $('runs').innerHTML=runs.length?runs.map(r=>'<div class="run"><div><strong>'+esc(r.title)+'</strong><small>'+date(r.created_at)+' · '+esc(r.operator_name)+'</small><span class="badge">'+(r.status==='closed'?'ปิดรอบแล้ว':'กำลังนับ')+'</span> '+fmt(r.counted)+' / '+fmt(r.total)+' รายการ · ต่าง '+fmt(r.differences)+'</div><button class="ghost" data-id="'+esc(r.id)+'">ดูรอบ</button></div>').join(''):'ยังไม่มีรอบนับ';
+ const [runs,products]=await Promise.all([api('list'),api('products')]);catalog=products;showHome();drawCatalog();
+ $('runs').innerHTML=runs.length?runs.map(r=>'<div class="run"><div><strong>'+esc(r.title)+'</strong><small>'+date(r.created_at)+' · '+esc(r.operator_name)+'</small><span class="badge">'+(r.status==='closed'?'ปิดรอบแล้ว':'กำลังนับ')+'</span> '+fmt(r.counted)+' / '+fmt(r.total)+' รายการ · ต่าง '+fmt(r.differences)+'</div><button class="outline" data-id="'+esc(r.id)+'">ดูรอบ</button></div>').join(''):'<p class="muted">ยังไม่มีรอบนับ</p>';
 }
 async function detail(id){
   current=await api('detail',{id});drafts.clear();$('home').hidden=true;$('detail').hidden=false;
@@ -32,16 +69,22 @@ function render(){
   });
   $('lines').innerHTML=items.map(l=>{
     const d=l.actual_qty===null?null:Number(l.actual_qty)-Number(l.system_qty), locked=run.status==='closed';
-    return '<tr data-code="'+esc(l.code)+'"><td><strong>'+esc(l.code)+'</strong><small>'+esc(l.name)+'</small></td><td>'+fmt(l.system_qty)+' <small>'+esc(l.unit)+'</small></td><td>'+(locked?(l.actual_qty===null?'—':fmt(l.actual_qty)):'<input aria-label="ยอดจริง" type="number" min="0" step="0.001" value="'+esc(drafts.get(l.code)?.actual ?? l.actual_qty)+'">')+'</td><td class="'+(d===null||d===0?'':d>0?'positive':'negative')+'">'+(d===null?'—':(d>0?'+':'')+fmt(d))+'</td><td>'+(locked?esc(l.note):'<input class="note" aria-label="หมายเหตุ" maxlength="1000" value="'+esc(drafts.get(l.code)?.note ?? l.note)+'">')+'</td><td>'+(locked?'':'<button class="save">บันทึก</button>')+'</td></tr>';
-  }).join('') || '<tr><td colspan="6">ไม่พบรายการ</td></tr>';
+    const draft=drafts.get(l.code), actual=draft?.actual ?? l.actual_qty, note=draft?.note ?? l.note;
+    return '<article class="product-card count-card" data-code="'+esc(l.code)+'"><div class="swatch">'+wood(l.name)+'</div><div class="product-body"><span class="product-category">'+esc(group(l.name))+'</span><h3>'+esc(l.code)+'</h3><p class="product-name">'+esc(l.name)+'</p><div class="product-qty"><span>ยอดระบบ</span><strong>'+fmt(l.system_qty)+' '+esc(l.unit)+'</strong></div><div class="difference '+(d===null||d===0?'':d>0?'positive':'negative')+'">ผลต่าง '+(d===null?'—':(d>0?'+':'')+fmt(d))+'</div>'+(locked?'<p>ยอดจริง '+(actual===null?'—':fmt(actual))+'</p><p>'+esc(note)+'</p>':'<label>ยอดจริง<div class="stepper"><button type="button" class="outline minus" aria-label="ลดจำนวน">−</button><input aria-label="ยอดจริง" type="number" min="0" step="0.001" value="'+esc(actual)+'"><button type="button" class="outline plus" aria-label="เพิ่มจำนวน">+</button></div></label><label>หมายเหตุ<input class="note" maxlength="1000" value="'+esc(note)+'"></label><button class="save">บันทึก</button>')+'</div></article>';
+  }).join('') || '<p class="muted">ไม่พบรายการ</p>';
 }
 $('lines').addEventListener('input',e=>{
-  const row=e.target.closest('tr[data-code]');if(!row)return;
+  const row=e.target.closest('.count-card[data-code]');if(!row)return;
   drafts.set(row.dataset.code,{actual:row.querySelector('[type=number]').value,note:row.querySelector('.note').value});
 });
 $('lines').addEventListener('click',async e=>{
+  if(e.target.matches('.plus,.minus')){
+    const input=e.target.closest('.count-card').querySelector('[type=number]');
+    const next=Math.max(0,(Number(input.value)||0)+(e.target.matches('.plus')?1:-1));
+    input.value=String(Math.round(next*1000)/1000);input.dispatchEvent(new Event('input',{bubbles:true}));return;
+  }
   if(!e.target.matches('.save'))return;
-  const button=e.target,row=button.closest('tr'), l=current.lines.find(x=>x.code===row.dataset.code), input=row.querySelector('[type=number]'), note=row.querySelector('.note').value;
+  const button=e.target,row=button.closest('.count-card'), l=current.lines.find(x=>x.code===row.dataset.code), input=row.querySelector('[type=number]'), note=row.querySelector('.note').value;
   if(!input.reportValidity())return;
   const actual=input.value===''?null:Number(input.value);
   button.disabled=true;
@@ -52,6 +95,17 @@ $('loginForm').onsubmit=async e=>{e.preventDefault();try{await api('login',{pass
 $('newForm').onsubmit=async e=>{e.preventDefault();try{const r=await api('create',{title:$('title').value,operator:$('operator').value});e.target.reset();await detail(r.id)}catch(err){notice(err.message)}};
 $('runs').onclick=async e=>{if(e.target.dataset.id)try{await detail(e.target.dataset.id)}catch(err){notice(err.message)}};
 $('back').onclick=()=>{if(drafts.size&&!confirm('มีรายการที่ยังไม่บันทึก ต้องการออกหรือไม่?'))return;drafts.clear();home().catch(e=>notice(e.message))};
+$('categories').onclick=e=>{const b=e.target.closest('[data-category]');if(b){category=b.dataset.category;limit=12;drawCatalog()}};
+$('catalogSearch').oninput=()=>{query=$('catalogSearch').value.toLowerCase().trim();limit=12;drawCatalog()};
+$('searchForm').onsubmit=e=>{e.preventDefault();$('catalog').scrollIntoView({behavior:'smooth'})};
+$('showAll').onclick=()=>{category='ทั้งหมด';query='';$('catalogSearch').value='';limit=catalog.length;drawCatalog()};
+$('more').onclick=()=>{limit+=12;drawCatalog()};
+document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=async()=>{
+ if(drafts.size&&!confirm('มีรายการที่ยังไม่บันทึก ต้องการออกหรือไม่?'))return;
+ if(current){drafts.clear();try{await home()}catch(e){notice(e.message);return}}
+ $(b.dataset.nav).scrollIntoView({behavior:'smooth'});
+});
+$('brand').onclick=async e=>{e.preventDefault();if(!$('workspace').hidden)document.querySelector('[data-nav=overview]').click()};
 $('search').oninput=()=>current&&render();$('filter').onchange=()=>current&&render();
 $('close').onclick=async()=>{if(drafts.size){notice('กรุณาบันทึกรายการที่แก้ไขก่อนปิดรอบ');return}if(!confirm('ยืนยันปิดรอบ? เมื่อปิดแล้วจะแก้ไขไม่ได้'))return;try{await api('close',{id:current.run.id});await detail(current.run.id);notice('ปิดรอบแล้ว')}catch(e){notice(e.message)}};
 $('logout').onclick=async()=>{try{await api('logout');showLogin()}catch(e){notice(e.message)}};
